@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Controle Financeiro Mensal</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #111827;
+      --card-strong: #0b1324;
+      --accent: #22d3ee;
+      --accent-2: #a78bfa;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --danger: #f87171;
+      --success: #34d399;
+      --warning: #fbbf24;
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 20% 20%, rgba(34,211,238,0.12), transparent 25%),
+                  radial-gradient(circle at 80% 0%, rgba(167,139,250,0.12), transparent 20%),
+                  var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    h1 { margin: 0 0 4px; }
+    h2 { margin: 18px 0 12px; }
+    p { margin: 4px 0 12px; color: var(--muted); }
+    .grid {
+      display: grid;
+      gap: 12px;
+    }
+    .grid-2 {
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    }
+    .card {
+      background: linear-gradient(145deg, var(--card), var(--card-strong));
+      border: 1px solid rgba(255,255,255,0.05);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    input, select, button, textarea {
+      width: 100%;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    input:focus, select:focus, button:focus, textarea:focus {
+      outline: 2px solid var(--accent);
+      border-color: transparent;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      background: linear-gradient(120deg, var(--accent), var(--accent-2));
+      border: none;
+      color: #0b1324;
+    }
+    button.secondary {
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+    }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .row > div { flex: 1; min-width: 160px; }
+    .summary {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 13px;
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+    }
+    .pill.success { color: var(--success); }
+    .pill.danger { color: var(--danger); }
+    .pill.warn { color: var(--warning); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 10px 8px;
+      text-align: left;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    th { color: var(--muted); font-weight: 600; }
+    tr:hover td { background: rgba(255,255,255,0.03); }
+    .tag {
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-weight: 700;
+      display: inline-block;
+      color: #0b1324;
+    }
+    .tag.receita { background: var(--success); }
+    .tag.despesa { background: var(--danger); }
+    .tag.investimento { background: var(--accent-2); color: #0b1324; }
+    .small { color: var(--muted); font-size: 12px; }
+    .actions { display: flex; gap: 6px; }
+    .actions button { width: auto; padding: 6px 10px; font-size: 12px; }
+    @media (max-width: 720px) {
+      body { padding: 16px; }
+      table { font-size: 12px; }
+      th, td { padding: 8px 6px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="card">
+    <div class="row" style="align-items: center;">
+      <div>
+        <h1>Controle Financeiro</h1>
+        <p>Registre receitas, despesas, parcelas e aportes/resgates para ver saldo previsto e realizado do mês.</p>
+      </div>
+      <div style="max-width: 240px; margin-left: auto;">
+        <label for="mesSelecionado">Mês de trabalho</label>
+        <input type="month" id="mesSelecionado">
+      </div>
+    </div>
+  </header>
+
+  <section class="grid grid-2">
+    <article class="card">
+      <h2>Lançamento rápido</h2>
+      <form id="formLancamento" class="grid">
+        <div class="row">
+          <div>
+            <label for="tipo">Tipo</label>
+            <select id="tipo" required>
+              <option value="receita">Receita</option>
+              <option value="despesa">Despesa</option>
+              <option value="investimento">Investimento</option>
+            </select>
+          </div>
+          <div id="investActionWrapper">
+            <label for="investAction">Movimento</label>
+            <select id="investAction">
+              <option value="aporte">Aporte (saída de caixa)</option>
+              <option value="resgate">Resgate (entrada)</option>
+            </select>
+          </div>
+          <div>
+            <label for="valor">Valor</label>
+            <input type="number" step="0.01" id="valor" required placeholder="0,00">
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label for="descricao">Descrição</label>
+            <input id="descricao" required placeholder="Ex.: Salário, cartão, aporte fundo">
+          </div>
+          <div>
+            <label for="categoria">Categoria</label>
+            <input id="categoria" list="categoriaList" placeholder="Ex.: aluguel, alimentação">
+            <datalist id="categoriaList"></datalist>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label for="data">Data</label>
+            <input type="date" id="data">
+          </div>
+          <div>
+            <label for="parcelas">Parcelas</label>
+            <input type="number" min="1" max="48" value="1" id="parcelas">
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label for="observacao">Observação</label>
+            <textarea id="observacao" rows="2" placeholder="Algum detalhe sobre o lançamento"></textarea>
+          </div>
+        </div>
+        <button type="submit">Salvar lançamento</button>
+      </form>
+    </article>
+
+    <article class="card">
+      <h2>Investimentos</h2>
+      <p>Use aportes/resgates no formulário. Aqui você define o saldo inicial das aplicações (se já possui algum).</p>
+      <div class="row">
+        <div>
+          <label for="investBase">Saldo inicial investido</label>
+          <input type="number" step="0.01" id="investBase" placeholder="0,00">
+        </div>
+        <div style="align-self: flex-end; max-width: 160px;">
+          <button id="btnSalvarBase" type="button">Salvar saldo</button>
+        </div>
+      </div>
+      <p class="small">O saldo projetado considera: saldo inicial + aportes - resgates.</p>
+    </article>
+  </section>
+
+  <section class="card">
+    <h2>Resumo do mês</h2>
+    <div class="summary" id="resumoMes"></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="align-items: center; margin-bottom: 8px;">
+      <h2 style="margin: 0;">Lançamentos do mês</h2>
+      <div class="row" style="justify-content: flex-end;">
+        <button class="secondary" id="btnExportar">Exportar CSV (Excel)</button>
+        <button class="secondary" id="btnLimpar">Apagar todos (local)</button>
+      </div>
+    </div>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Pago?</th>
+            <th>Tipo</th>
+            <th>Descrição</th>
+            <th>Categoria</th>
+            <th>Parcela</th>
+            <th>Valor</th>
+            <th>Data</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody id="listaLancamentos"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="align-items: center; margin-bottom: 8px;">
+      <h2 style="margin: 0;">Categorias</h2>
+      <div class="row" style="justify-content: flex-end;">
+        <button class="secondary" id="btnAddCategoria">Adicionar/renomear</button>
+      </div>
+    </div>
+    <div id="listaCategorias" class="summary"></div>
+  </section>
+
+  <script>
+    const STORAGE_KEY = 'finance_control_v2';
+
+    const state = {
+      transactions: [],
+      investmentBase: 0,
+      categories: []
+    };
+
+    const form = document.getElementById('formLancamento');
+    const tipo = document.getElementById('tipo');
+    const investAction = document.getElementById('investAction');
+    const investActionWrapper = document.getElementById('investActionWrapper');
+    const valor = document.getElementById('valor');
+    const descricao = document.getElementById('descricao');
+    const categoria = document.getElementById('categoria');
+    const dataInput = document.getElementById('data');
+    const parcelas = document.getElementById('parcelas');
+    const observacao = document.getElementById('observacao');
+    const resumoMes = document.getElementById('resumoMes');
+    const listaLancamentos = document.getElementById('listaLancamentos');
+    const mesSelecionado = document.getElementById('mesSelecionado');
+    const investBase = document.getElementById('investBase');
+    const btnSalvarBase = document.getElementById('btnSalvarBase');
+    const btnLimpar = document.getElementById('btnLimpar');
+    const btnExportar = document.getElementById('btnExportar');
+    const categoriaList = document.getElementById('categoriaList');
+    const listaCategorias = document.getElementById('listaCategorias');
+    const btnAddCategoria = document.getElementById('btnAddCategoria');
+
+    function formatCurrency(value) {
+      return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    function uid() {
+      return 'tx_' + Math.random().toString(16).slice(2) + Date.now().toString(16);
+    }
+
+    function today() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function monthFromDate(dateStr) {
+      return dateStr.slice(0, 7);
+    }
+
+    function addMonths(dateStr, monthsToAdd) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const date = new Date(y, m - 1 + monthsToAdd, d);
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${date.getFullYear()}-${month}-${day}`;
+    }
+
+    function persist() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      render();
+    }
+
+    function load() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          state.transactions = parsed.transactions || [];
+          state.investmentBase = Number(parsed.investmentBase) || 0;
+          state.categories = Array.isArray(parsed.categories) ? parsed.categories : [];
+        } catch (err) {
+          console.error('Erro ao carregar dados', err);
+        }
+      }
+    }
+
+    function resetForm() {
+      form.reset();
+      valor.value = '';
+      descricao.value = '';
+      categoria.value = '';
+      parcelas.value = 1;
+      observacao.value = '';
+      dataInput.value = today();
+      tipo.value = 'receita';
+      investAction.value = 'aporte';
+      investActionWrapper.style.display = 'none';
+    }
+
+    function toggleInvestActionVisibility() {
+      investActionWrapper.style.display = tipo.value === 'investimento' ? 'block' : 'none';
+    }
+
+    function handleSubmit(event) {
+      event.preventDefault();
+      const rawValue = Number(valor.value);
+      const parcelCount = Math.max(1, Number(parcelas.value) || 1);
+      if (!rawValue || rawValue <= 0) {
+        alert('Informe um valor válido.');
+        return;
+      }
+
+      const date = dataInput.value || today();
+      const basePayload = {
+        id: '',
+        tipo: tipo.value,
+        investAction: tipo.value === 'investimento' ? investAction.value : null,
+        valor: rawValue,
+        descricao: descricao.value.trim(),
+        categoria: categoria.value.trim(),
+        data: date,
+        mes: monthFromDate(date),
+        parcelas: parcelCount,
+        parcelaAtual: 1,
+        pago: false,
+        observacao: observacao.value.trim()
+      };
+
+      const cat = basePayload.categoria;
+      if (cat) {
+        const exists = state.categories.some(c => c.toLowerCase() === cat.toLowerCase());
+        if (!exists) state.categories.push(cat);
+      }
+
+      if (parcelCount > 1) {
+        const valorParcela = Number((rawValue / parcelCount).toFixed(2));
+        const diferenca = Number((rawValue - valorParcela * parcelCount).toFixed(2));
+        for (let i = 0; i < parcelCount; i++) {
+          const valorAjustado = i === parcelCount - 1 ? valorParcela + diferenca : valorParcela;
+          const dataParcela = addMonths(date, i);
+          state.transactions.push({
+            ...basePayload,
+            id: uid(),
+            valor: valorAjustado,
+            data: dataParcela,
+            mes: monthFromDate(dataParcela),
+            parcelaAtual: i + 1
+          });
+        }
+      } else {
+        state.transactions.push({ ...basePayload, id: uid() });
+      }
+
+      persist();
+      resetForm();
+    }
+
+    function summarizeMonth(targetMonth) {
+      const monthTx = state.transactions.filter(t => t.mes === targetMonth);
+      const sum = (arr, predicate) =>
+        arr.filter(predicate).reduce((acc, cur) => acc + Number(cur.valor || 0), 0);
+
+      const receitas = sum(monthTx, t => t.tipo === 'receita');
+      const despesas = sum(monthTx, t => t.tipo === 'despesa');
+      const aportes = sum(monthTx, t => t.tipo === 'investimento' && t.investAction === 'aporte');
+      const resgates = sum(monthTx, t => t.tipo === 'investimento' && t.investAction === 'resgate');
+
+      const receitasPagas = sum(monthTx, t => t.tipo === 'receita' && t.pago);
+      const despesasPagas = sum(monthTx, t => t.tipo === 'despesa' && t.pago);
+      const aportesPagos = sum(monthTx, t => t.tipo === 'investimento' && t.investAction === 'aporte' && t.pago);
+      const resgatesPagos = sum(monthTx, t => t.tipo === 'investimento' && t.investAction === 'resgate' && t.pago);
+
+      const saldoPrevisto = receitas + resgates - despesas - aportes;
+      const saldoReal = receitasPagas + resgatesPagos - despesasPagas - aportesPagos;
+
+      const totalAportes = sum(state.transactions, t => t.tipo === 'investimento' && t.investAction === 'aporte');
+      const totalResgates = sum(state.transactions, t => t.tipo === 'investimento' && t.investAction === 'resgate');
+      const saldoInvestimentos = state.investmentBase + totalAportes - totalResgates;
+
+      return {
+        receitas,
+        despesas,
+        aportes,
+        resgates,
+        receitasPagas,
+        despesasPagas,
+        aportesPagos,
+        resgatesPagos,
+        saldoPrevisto,
+        saldoReal,
+        saldoInvestimentos,
+        aportesMes: aportes,
+        resgatesMes: resgates
+      };
+    }
+
+    function renderResumo() {
+      const alvo = mesSelecionado.value || monthFromDate(today());
+      const s = summarizeMonth(alvo);
+      resumoMes.innerHTML = `
+        <div class="card" style="padding: 12px;">
+          <div class="pill success">Receitas: ${formatCurrency(s.receitas)}</div>
+          <div class="small">Pagas: ${formatCurrency(s.receitasPagas)}</div>
+        </div>
+        <div class="card" style="padding: 12px;">
+          <div class="pill danger">Despesas: ${formatCurrency(s.despesas)}</div>
+          <div class="small">Pagas: ${formatCurrency(s.despesasPagas)}</div>
+        </div>
+        <div class="card" style="padding: 12px;">
+          <div class="pill warn">Aportes: ${formatCurrency(s.aportesMes)}</div>
+          <div class="pill success" style="margin-top: 4px;">Resgates: ${formatCurrency(s.resgatesMes)}</div>
+        </div>
+        <div class="card" style="padding: 12px;">
+          <div class="pill ${s.saldoPrevisto >= 0 ? 'success' : 'danger'}">Saldo previsto: ${formatCurrency(s.saldoPrevisto)}</div>
+          <div class="pill ${s.saldoReal >= 0 ? 'success' : 'danger'}" style="margin-top: 4px;">Saldo real (pagos): ${formatCurrency(s.saldoReal)}</div>
+        </div>
+        <div class="card" style="padding: 12px;">
+          <div class="pill">Investimentos projetados: ${formatCurrency(s.saldoInvestimentos)}</div>
+          <div class="small">Base + aportes - resgates (todos os meses)</div>
+        </div>
+      `;
+    }
+
+    function renderTabela() {
+      const alvo = mesSelecionado.value || monthFromDate(today());
+      const monthTx = state.transactions
+        .filter(t => t.mes === alvo)
+        .sort((a, b) => new Date(a.data) - new Date(b.data));
+
+      listaLancamentos.innerHTML = monthTx.map(tx => {
+        const parcelaInfo = tx.parcelas > 1 ? `${tx.parcelaAtual}/${tx.parcelas}` : '-';
+        const dataFmt = tx.data || '';
+        const tag = `<span class="tag ${tx.tipo}">${tx.tipo}${tx.tipo === 'investimento' && tx.investAction ? ' · ' + tx.investAction : ''}</span>`;
+        return `
+          <tr>
+            <td><input type="checkbox" ${tx.pago ? 'checked' : ''} onchange="window.togglePago('${tx.id}')"></td>
+            <td>${tag}</td>
+            <td>${tx.descricao || '-'}</td>
+            <td>${tx.categoria || '-'}</td>
+            <td>${parcelaInfo}</td>
+            <td>${formatCurrency(Number(tx.valor || 0))}</td>
+            <td>${dataFmt}</td>
+            <td class="actions">
+              <button class="secondary" onclick="window.togglePago('${tx.id}')">${tx.pago ? 'Desmarcar' : 'Marcar pago'}</button>
+              <button class="secondary" onclick="window.remover('${tx.id}')">Apagar</button>
+            </td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="8" class="small">Nenhum lançamento para este mês.</td></tr>`;
+    }
+
+    function renderCategorias() {
+      if (!state.categories.length) {
+        listaCategorias.innerHTML = '<div class="small">Nenhuma categoria salva. Preencha no lançamento e ela fica gravada.</div>';
+        return;
+      }
+      listaCategorias.innerHTML = state.categories
+        .slice()
+        .sort((a, b) => a.localeCompare(b))
+        .map(cat => `
+          <div class="card" style="padding: 10px; display: flex; justify-content: space-between; align-items: center;">
+            <span>${cat}</span>
+            <div class="actions">
+              <button class="secondary" onclick="window.editarCategoria('${encodeURIComponent(cat)}')">Renomear</button>
+              <button class="secondary" onclick="window.removerCategoria('${encodeURIComponent(cat)}')">Excluir</button>
+            </div>
+          </div>
+        `).join('');
+    }
+
+    function hydrateCategoriaList() {
+      categoriaList.innerHTML = state.categories
+        .slice()
+        .sort((a, b) => a.localeCompare(b))
+        .map(cat => `<option value="${cat}">`)
+        .join('');
+    }
+
+    function render() {
+      renderResumo();
+      renderTabela();
+      investBase.value = state.investmentBase || '';
+      renderCategorias();
+      hydrateCategoriaList();
+    }
+
+    window.togglePago = function(id) {
+      const tx = state.transactions.find(t => t.id === id);
+      if (tx) {
+        tx.pago = !tx.pago;
+        persist();
+      }
+    };
+
+    window.remover = function(id) {
+      if (!confirm('Remover este lançamento?')) return;
+      const idx = state.transactions.findIndex(t => t.id === id);
+      if (idx >= 0) {
+        state.transactions.splice(idx, 1);
+        persist();
+      }
+    };
+
+    window.editarCategoria = function(catEncoded) {
+      const cat = decodeURIComponent(catEncoded);
+      const novo = prompt('Novo nome para a categoria:', cat);
+      if (!novo || !novo.trim()) return;
+      const exists = state.categories.find(c => c.toLowerCase() === novo.toLowerCase());
+      if (exists && exists !== cat) {
+        alert('Já existe uma categoria com esse nome.');
+        return;
+      }
+      const idx = state.categories.indexOf(cat);
+      if (idx >= 0) state.categories[idx] = novo.trim();
+      state.transactions.forEach(t => {
+        if ((t.categoria || '').toLowerCase() === cat.toLowerCase()) {
+          t.categoria = novo.trim();
+        }
+      });
+      persist();
+    };
+
+    window.removerCategoria = function(catEncoded) {
+      const cat = decodeURIComponent(catEncoded);
+      if (!confirm(`Remover categoria "${cat}"? Não apaga lançamentos, só limpa a lista.`)) return;
+      state.categories = state.categories.filter(c => c !== cat);
+      persist();
+    };
+
+    btnLimpar.addEventListener('click', () => {
+      if (!confirm('Apagar tudo que está salvo no navegador?')) return;
+      state.transactions = [];
+      state.categories = [];
+      persist();
+    });
+
+    btnSalvarBase.addEventListener('click', () => {
+      state.investmentBase = Number(investBase.value) || 0;
+      persist();
+    });
+
+    btnExportar.addEventListener('click', () => {
+      const alvo = mesSelecionado.value || monthFromDate(today());
+      const monthTx = state.transactions.filter(t => t.mes === alvo);
+      if (!monthTx.length) {
+        alert('Nenhum lançamento para exportar neste mês.');
+        return;
+      }
+      const headers = ['tipo','descricao','categoria','valor','data','parcelas','parcelaAtual','pago','investAction','observacao'];
+      const rows = monthTx.map(t => headers.map(h => (t[h] ?? '')).join(';'));
+      const csv = [headers.join(';'), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `lancamentos_${alvo}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    btnAddCategoria.addEventListener('click', () => {
+      const nome = prompt('Nome da categoria (novo ou para renomear existente):');
+      if (!nome) return;
+      const existe = state.categories.find(c => c.toLowerCase() === nome.toLowerCase());
+      if (existe) {
+        alert('Categoria já existe.');
+        return;
+      }
+      state.categories.push(nome.trim());
+      persist();
+    });
+
+    tipo.addEventListener('change', toggleInvestActionVisibility);
+    mesSelecionado.addEventListener('change', render);
+    form.addEventListener('submit', handleSubmit);
+
+    function init() {
+      const nowMonth = monthFromDate(today());
+      mesSelecionado.value = nowMonth;
+      dataInput.value = today();
+      toggleInvestActionVisibility();
+      load();
+      render();
+    }
+
+    init();
+  </script>
+</body>
+</html>
