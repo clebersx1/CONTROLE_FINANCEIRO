@@ -134,9 +134,14 @@
         <h1>Controle Financeiro</h1>
         <p>Registre receitas, despesas, parcelas e aportes/resgates para ver saldo previsto e realizado do mês.</p>
       </div>
-      <div style="max-width: 240px; margin-left: auto;">
+      <div style="max-width: 280px; margin-left: auto;">
         <label for="mesSelecionado">Mês de trabalho</label>
-        <input type="month" id="mesSelecionado">
+        <div class="row" style="align-items: center; gap: 6px;">
+          <button type="button" class="secondary" id="btnMesAnterior" style="max-width: 60px;">◀</button>
+          <input type="month" id="mesSelecionado">
+          <button type="button" class="secondary" id="btnMesProximo" style="max-width: 60px;">▶</button>
+        </div>
+        <p class="small">Resumo e faturas seguem o mês selecionado.</p>
       </div>
     </div>
   </header>
@@ -186,6 +191,13 @@
             <label for="parcelas">Parcelas</label>
             <input type="number" min="1" max="48" value="1" id="parcelas">
           </div>
+          <div>
+            <label for="modalidadeParcela">Modalidade</label>
+            <select id="modalidadeParcela">
+              <option value="dividir">Dividir total igualmente</option>
+              <option value="repetir">Repetir valor em cada mês</option>
+            </select>
+          </div>
         </div>
         <div class="row">
           <div>
@@ -216,6 +228,14 @@
   <section class="card">
     <h2>Resumo do mês</h2>
     <div class="summary" id="resumoMes"></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="align-items: center; margin-bottom: 8px;">
+      <h2 style="margin: 0;">Cartões de crédito (faturas)</h2>
+      <p class="small" style="margin: 0;">Fechamento dia 8, vencimento dia 10. Mostra fatura do mês selecionado.</p>
+    </div>
+    <div class="summary" id="listaFaturas"></div>
   </section>
 
   <section class="card">
@@ -273,10 +293,28 @@
     const categoria = document.getElementById('categoria');
     const dataInput = document.getElementById('data');
     const parcelas = document.getElementById('parcelas');
+    const modalidadeParcela = document.getElementById('modalidadeParcela');
     const observacao = document.getElementById('observacao');
+    const cartaoWrapper = document.createElement('div');
+    cartaoWrapper.id = 'cartaoWrapper';
+    cartaoWrapper.innerHTML = `
+      <label for="cartao">CartÇéo de crÇôdito</label>
+      <select id="cartao">
+        <option value="">Sem cartÇéo</option>
+        <option value="pf">CartÇéo PF</option>
+        <option value="pj">CartÇéo PJ</option>
+      </select>
+      <p class="small" style="margin-top: 4px;">Fechamento: dia 8. Vencimento: dia 10 do mÇºs da fatura.</p>
+    `;
+    // Inserir o wrapper do cartÇéo logo apÇüs o campo de categoria.
+    categoria.parentElement.insertAdjacentElement('afterend', cartaoWrapper);
+    const cartaoSelect = document.getElementById('cartao');
     const resumoMes = document.getElementById('resumoMes');
     const listaLancamentos = document.getElementById('listaLancamentos');
     const mesSelecionado = document.getElementById('mesSelecionado');
+    const btnMesAnterior = document.getElementById('btnMesAnterior');
+    const btnMesProximo = document.getElementById('btnMesProximo');
+    const listaFaturas = document.getElementById('listaFaturas');
     const investBase = document.getElementById('investBase');
     const btnSalvarBase = document.getElementById('btnSalvarBase');
     const btnLimpar = document.getElementById('btnLimpar');
@@ -301,12 +339,35 @@
       return dateStr.slice(0, 7);
     }
 
+    function changeMonth(delta) {
+      const current = mesSelecionado.value || monthFromDate(today());
+      const [y, m] = current.split('-').map(Number);
+      const date = new Date(y, m - 1 + delta, 1);
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      mesSelecionado.value = `${date.getFullYear()}-${month}`;
+      render();
+    }
+
     function addMonths(dateStr, monthsToAdd) {
       const [y, m, d] = dateStr.split('-').map(Number);
       const date = new Date(y, m - 1 + monthsToAdd, d);
       const month = String(date.getMonth() + 1).padStart(2, '0');
       const day = String(date.getDate()).padStart(2, '0');
       return `${date.getFullYear()}-${month}-${day}`;
+    }
+
+    // Calcula o mÇºs de fatura e vencimento (fechamento dia 8, vencimento dia 10).
+    function calcularFatura(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const base = new Date(y, m - 1, d);
+      const cutoff = 8; // dia 8 fecha; compras de 8 em diante vao para prÇüxima fatura
+      const fatura = new Date(base);
+      if (base.getDate() >= cutoff) {
+        fatura.setMonth(fatura.getMonth() + 1);
+      }
+      const mesFatura = `${fatura.getFullYear()}-${String(fatura.getMonth() + 1).padStart(2, '0')}`;
+      const vencimento = `${mesFatura}-10`;
+      return { mesFatura, vencimento };
     }
 
     function persist() {
@@ -339,16 +400,22 @@
       tipo.value = 'receita';
       investAction.value = 'aporte';
       investActionWrapper.style.display = 'none';
+      cartaoSelect.value = '';
+      cartaoWrapper.style.display = 'none';
     }
 
     function toggleInvestActionVisibility() {
       investActionWrapper.style.display = tipo.value === 'investimento' ? 'block' : 'none';
+      // CartÇéo sÇü aparece para despesa.
+      cartaoWrapper.style.display = tipo.value === 'despesa' ? 'block' : 'none';
     }
 
     function handleSubmit(event) {
       event.preventDefault();
       const rawValue = Number(valor.value);
       const parcelCount = Math.max(1, Number(parcelas.value) || 1);
+      const serieId = uid(); // identifica conjunto para edicao em lote
+      const modalidade = modalidadeParcela.value || 'dividir';
       if (!rawValue || rawValue <= 0) {
         alert('Informe um valor válido.');
         return;
@@ -357,6 +424,7 @@
       const date = dataInput.value || today();
       const basePayload = {
         id: '',
+        serieId,
         tipo: tipo.value,
         investAction: tipo.value === 'investimento' ? investAction.value : null,
         valor: rawValue,
@@ -364,7 +432,11 @@
         categoria: categoria.value.trim(),
         data: date,
         mes: monthFromDate(date),
+        cartao: tipo.value === 'despesa' ? (cartaoSelect.value || '') : '',
+        mesFatura: null,
+        vencimentoFatura: null,
         parcelas: parcelCount,
+        modalidade,
         parcelaAtual: 1,
         pago: false,
         observacao: observacao.value.trim()
@@ -376,23 +448,41 @@
         if (!exists) state.categories.push(cat);
       }
 
+      // Se for despesa em cartÇéo, calcular fatura para cada parcela (baseada na data da parcela).
+      const defineFatura = (dataParcela) => {
+        if (basePayload.cartao) {
+          const { mesFatura, vencimento } = calcularFatura(dataParcela);
+          return { mesFatura, vencimentoFatura: vencimento };
+        }
+        return { mesFatura: null, vencimentoFatura: null };
+      };
+
       if (parcelCount > 1) {
-        const valorParcela = Number((rawValue / parcelCount).toFixed(2));
-        const diferenca = Number((rawValue - valorParcela * parcelCount).toFixed(2));
+        let valorParcela = Number((rawValue / parcelCount).toFixed(2));
+        let diferenca = Number((rawValue - valorParcela * parcelCount).toFixed(2));
+        if (modalidade === 'repetir') {
+          valorParcela = Number(rawValue.toFixed(2)); // valor informado é o da parcela
+          diferenca = 0;
+        }
         for (let i = 0; i < parcelCount; i++) {
-          const valorAjustado = i === parcelCount - 1 ? valorParcela + diferenca : valorParcela;
+          const valorAjustado = modalidade === 'dividir'
+            ? (i === parcelCount - 1 ? valorParcela + diferenca : valorParcela)
+            : valorParcela;
           const dataParcela = addMonths(date, i);
+          const faturaInfo = defineFatura(dataParcela);
           state.transactions.push({
             ...basePayload,
             id: uid(),
             valor: valorAjustado,
             data: dataParcela,
             mes: monthFromDate(dataParcela),
+            ...faturaInfo,
             parcelaAtual: i + 1
           });
         }
       } else {
-        state.transactions.push({ ...basePayload, id: uid() });
+        const faturaInfo = defineFatura(date);
+        state.transactions.push({ ...basePayload, ...faturaInfo, id: uid() });
       }
 
       persist();
@@ -465,6 +555,41 @@
       `;
     }
 
+    function renderFaturas() {
+      const alvo = mesSelecionado.value || monthFromDate(today());
+      const faturas = { pf: [], pj: [] };
+      const tot = { pf: 0, pj: 0 };
+
+      state.transactions.forEach(t => {
+        if (!t.cartao || !t.mesFatura) return;
+        if (t.mesFatura !== alvo) return;
+        const card = t.cartao;
+        faturas[card].push(t);
+        tot[card] += Number(t.valor || 0);
+      });
+
+      const cards = ['pf', 'pj'].map(card => {
+        const itens = faturas[card];
+        if (!itens.length) {
+          return `<div class="card" style="padding: 12px;"><div class="small">Cartao ${card.toUpperCase()}: sem despesas na fatura ${alvo}.</div></div>`;
+        }
+        const linhas = itens
+          .sort((a, b) => new Date(a.data) - new Date(b.data))
+          .map(t => `<div class="small">${t.data} · ${t.descricao || '-'} · ${formatCurrency(Number(t.valor||0))}</div>`)
+          .join('');
+        return `
+          <div class="card" style="padding: 12px;">
+            <div class="pill">Cartao ${card.toUpperCase()}</div>
+            <div style="margin-top: 6px;">Fatura: ${alvo} · Vencimento: ${itens[0].vencimentoFatura || alvo + '-10'}</div>
+            <div style="margin: 6px 0;">Total: ${formatCurrency(tot[card])}</div>
+            <div>${linhas}</div>
+          </div>
+        `;
+      });
+
+      listaFaturas.innerHTML = cards.join('');
+    }
+
     function renderTabela() {
       const alvo = mesSelecionado.value || monthFromDate(today());
       const monthTx = state.transactions
@@ -474,7 +599,12 @@
       listaLancamentos.innerHTML = monthTx.map(tx => {
         const parcelaInfo = tx.parcelas > 1 ? `${tx.parcelaAtual}/${tx.parcelas}` : '-';
         const dataFmt = tx.data || '';
-        const tag = `<span class="tag ${tx.tipo}">${tx.tipo}${tx.tipo === 'investimento' && tx.investAction ? ' · ' + tx.investAction : ''}</span>`;
+        const tagCard = tx.cartao ? ` · cartao ${tx.cartao.toUpperCase()}` : '';
+        const tagInvest = tx.tipo === 'investimento' && tx.investAction ? ' · ' + tx.investAction : '';
+        const tagMod = tx.parcelas > 1 ? ` · ${tx.modalidade === 'repetir' ? 'repetir' : 'dividir'}` : '';
+        const tag = `<span class="tag ${tx.tipo}">${tx.tipo}${tagInvest}${tagCard}${tagMod}</span>`;
+        const serieKey = tx.serieId || tx.id;
+        const serieLen = state.transactions.filter(t => (t.serieId || t.id) === serieKey).length;
         return `
           <tr>
             <td><input type="checkbox" ${tx.pago ? 'checked' : ''} onchange="window.togglePago('${tx.id}')"></td>
@@ -486,6 +616,8 @@
             <td>${dataFmt}</td>
             <td class="actions">
               <button class="secondary" onclick="window.togglePago('${tx.id}')">${tx.pago ? 'Desmarcar' : 'Marcar pago'}</button>
+              ${serieLen > 1 ? `<button class="secondary" onclick="window.editarSerie('${tx.id}')">Editar série</button>` : ''}
+              ${serieLen > 1 ? `<button class="secondary" onclick="window.removerSerie('${tx.id}')">Apagar série</button>` : ''}
               <button class="secondary" onclick="window.remover('${tx.id}')">Apagar</button>
             </td>
           </tr>
@@ -505,6 +637,7 @@
           <div class="card" style="padding: 10px; display: flex; justify-content: space-between; align-items: center;">
             <span>${cat}</span>
             <div class="actions">
+              <button class="secondary" onclick="window.usarCategoria('${encodeURIComponent(cat)}')">Usar</button>
               <button class="secondary" onclick="window.editarCategoria('${encodeURIComponent(cat)}')">Renomear</button>
               <button class="secondary" onclick="window.removerCategoria('${encodeURIComponent(cat)}')">Excluir</button>
             </div>
@@ -523,10 +656,18 @@
     function render() {
       renderResumo();
       renderTabela();
+      renderFaturas();
       investBase.value = state.investmentBase || '';
       renderCategorias();
       hydrateCategoriaList();
     }
+
+    // Preenche o campo de categoria do formulário ao clicar em "Usar".
+    window.usarCategoria = function(catEncoded) {
+      const cat = decodeURIComponent(catEncoded);
+      categoria.value = cat;
+      categoria.focus();
+    };
 
     window.togglePago = function(id) {
       const tx = state.transactions.find(t => t.id === id);
@@ -537,12 +678,119 @@
     };
 
     window.remover = function(id) {
+      const tx = state.transactions.find(t => t.id === id);
+      if (!tx) return;
+      const serieId = tx.serieId || tx.id;
+      const serieLen = state.transactions.filter(t => (t.serieId || t.id) === serieId).length;
+
+      // Se houver mais de uma parcela na série, perguntar se remove só esta ou todas.
+      if (serieLen > 1) {
+        const choice = prompt('Apagar "uma" parcela ou "todas" da série?', 'uma');
+        if (choice === null) return;
+        const opt = choice.trim().toLowerCase();
+        if (opt === 'todas') {
+          if (!confirm(`Remover todas as ${serieLen} parcelas?`)) return;
+          state.transactions = state.transactions.filter(t => (t.serieId || t.id) !== serieId);
+          persist();
+          return;
+        }
+        // caso padrão: remove apenas esta
+      }
+
       if (!confirm('Remover este lançamento?')) return;
       const idx = state.transactions.findIndex(t => t.id === id);
       if (idx >= 0) {
         state.transactions.splice(idx, 1);
         persist();
       }
+    };
+
+    window.removerSerie = function(id) {
+      const tx = state.transactions.find(t => t.id === id);
+      if (!tx) return;
+      const serieId = tx.serieId || tx.id;
+      const serie = state.transactions.filter(t => (t.serieId || t.id) === serieId);
+      if (!serie.length) return;
+      if (!confirm(`Remover todas as ${serie.length} parcelas desta série?`)) return;
+      state.transactions = state.transactions.filter(t => (t.serieId || t.id) !== serieId);
+      persist();
+    };
+
+    // Edita todas as parcelas de um mesmo lançamento (série).
+    window.editarSerie = function(id) {
+      const tx = state.transactions.find(t => t.id === id);
+      if (!tx) return;
+      const serieId = tx.serieId || tx.id;
+      const serie = state.transactions.filter(t => (t.serieId || t.id) === serieId);
+      if (!serie.length) return;
+
+      const parcelasCount = serie.length;
+      const totalAtual = serie.reduce((acc, cur) => acc + Number(cur.valor || 0), 0);
+      const primeiraData = serie.map(s => s.data).sort()[0] || today();
+      const modalidade = tx.modalidade || 'dividir';
+      const valorParcelaAtual = serie[0].valor;
+
+      let totalNum = totalAtual;
+      if (modalidade === 'dividir') {
+        const novoTotal = prompt('Novo valor TOTAL para todas as parcelas:', totalAtual.toFixed(2));
+        if (novoTotal === null) return;
+        totalNum = Number(novoTotal);
+        if (!totalNum || totalNum <= 0) {
+          alert('Valor total inválido.');
+          return;
+        }
+      } else {
+        const novoParcela = prompt('Novo valor da PARCELA (repetir):', valorParcelaAtual.toFixed(2));
+        if (novoParcela === null) return;
+        const parcelaNum = Number(novoParcela);
+        if (!parcelaNum || parcelaNum <= 0) {
+          alert('Valor de parcela inválido.');
+          return;
+        }
+        totalNum = parcelaNum * parcelasCount;
+      }
+
+      const novaData = prompt('Nova data da primeira parcela (YYYY-MM-DD). Deixe em branco para manter.', primeiraData);
+      let dataBase = primeiraData;
+      if (novaData && novaData.trim()) {
+        const iso = novaData.trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+          alert('Data inválida. Use formato YYYY-MM-DD.');
+          return;
+        }
+        dataBase = iso;
+      }
+
+      // Remove série antiga
+      state.transactions = state.transactions.filter(t => (t.serieId || t.id) !== serieId);
+
+      // Recria com os mesmos metadados
+      const base = { ...tx, serieId, parcelas: parcelasCount, parcelaAtual: 1, modalidade };
+      const valorParcela = modalidade === 'repetir'
+        ? Number((totalNum / parcelasCount).toFixed(2))
+        : Number((totalNum / parcelasCount).toFixed(2));
+      const diferenca = modalidade === 'dividir'
+        ? Number((totalNum - valorParcela * parcelasCount).toFixed(2))
+        : 0;
+      for (let i = 0; i < parcelasCount; i++) {
+        const valorAjustado = modalidade === 'dividir'
+          ? (i === parcelasCount - 1 ? valorParcela + diferenca : valorParcela)
+          : valorParcela;
+        const dataParcela = addMonths(dataBase, i);
+        const faturaInfo = tx.cartao ? calcularFatura(dataParcela) : { mesFatura: null, vencimento: null };
+        state.transactions.push({
+          ...base,
+          id: uid(),
+          valor: valorAjustado,
+          data: dataParcela,
+          mes: monthFromDate(dataParcela),
+          mesFatura: faturaInfo.mesFatura || null,
+          vencimentoFatura: faturaInfo.vencimento || null,
+          parcelaAtual: i + 1
+        });
+      }
+
+      persist();
     };
 
     window.editarCategoria = function(catEncoded) {
@@ -616,6 +864,8 @@
 
     tipo.addEventListener('change', toggleInvestActionVisibility);
     mesSelecionado.addEventListener('change', render);
+    btnMesAnterior.addEventListener('click', () => changeMonth(-1));
+    btnMesProximo.addEventListener('click', () => changeMonth(1));
     form.addEventListener('submit', handleSubmit);
 
     function init() {
